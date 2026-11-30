@@ -49,6 +49,20 @@ export function useChoosePlan() {
   }
 }
 
+/** Lunch initiatives on a date. Others start and answer them all morning, so poll gently. */
+export function useInitiatives(date: string | undefined) {
+  const api = useApi()
+  const { userId } = useAppAuth()
+  return useQuery({
+    queryKey: ['initiatives', date, userId],
+    queryFn: () => api.initiatives.list(date ?? isoDate()),
+    enabled: !!userId && !!date,
+    staleTime: 10_000,
+    refetchInterval: 20_000,
+    refetchOnWindowFocus: true,
+  })
+}
+
 export function useRestaurants() {
   const api = useApi()
   return useQuery({ queryKey: ['restaurants'], queryFn: api.restaurants })

@@ -16,6 +16,7 @@ import {
   useToday,
   useUserData,
 } from '../data.ts'
+import { useKeyboardViewport } from '../useKeyboardViewport.ts'
 import { Avatar } from './RingPage.tsx'
 
 /** A conversation is kept on this device, like the thread in a phone's messages app. */
@@ -99,7 +100,7 @@ function ChatScreen() {
   const [draft, setDraft] = useState('')
   const [sending, setSending] = useState(false)
   const sendingRef = useRef(false)
-  const [viewport, setViewport] = useState<{ height: number; keyboard: boolean } | null>(null)
+  const viewport = useKeyboardViewport()
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
@@ -223,24 +224,6 @@ function ChatScreen() {
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' })
   }, [itemCount, sending])
-
-  // On iPhone the keyboard shrinks the visual viewport only; follow it so the
-  // composer stays right above the keyboard like in a messages app.
-  useEffect(() => {
-    const vv = window.visualViewport
-    if (!vv) return
-    const update = () => {
-      setViewport({ height: vv.height, keyboard: window.innerHeight - vv.height > 120 })
-      window.scrollTo(0, 0)
-    }
-    update()
-    vv.addEventListener('resize', update)
-    vv.addEventListener('scroll', update)
-    return () => {
-      vv.removeEventListener('resize', update)
-      vv.removeEventListener('scroll', update)
-    }
-  }, [])
 
   if (assistants.isLoading) return <p className="muted">{t('common.loading')}</p>
   if (!assistant) {

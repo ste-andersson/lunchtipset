@@ -8,6 +8,7 @@ import { useMe, useToday } from './data.ts'
 import { ChatPage } from './pages/ChatPage.tsx'
 import { ContributePage } from './pages/ContributePage.tsx'
 import { HistoryPage } from './pages/HistoryPage.tsx'
+import { InitiativePage } from './pages/InitiativePage.tsx'
 import { PreferencesPage } from './pages/PreferencesPage.tsx'
 import { RingPage } from './pages/RingPage.tsx'
 import { TodayPage } from './pages/TodayPage.tsx'
@@ -22,7 +23,7 @@ const AdminPage = lazy(() =>
 export function App() {
   const { pathname } = useLocation()
   // The call and message screens take over the whole viewport, like on a phone.
-  const inCall = pathname.startsWith('/ring/')
+  const inCall = pathname.startsWith('/ring/') || pathname.startsWith('/initiativ/')
 
   return (
     <div className="app">
@@ -31,6 +32,7 @@ export function App() {
         <Suspense fallback={null}>
           <Routes>
             <Route path="/" element={<TodayPage />} />
+            <Route path="/initiativ/:id" element={<InitiativePage />} />
             <Route path="/ring" element={<RingPage />} />
             <Route path="/ring/:assistantId" element={<CallPage />} />
             <Route path="/ring/:assistantId/sms" element={<ChatPage />} />

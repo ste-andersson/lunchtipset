@@ -6,11 +6,15 @@ import type {
   CallLogSummary,
   ChatContent,
   ChatReply,
+  Initiative,
+  InitiativeMessage,
   Me,
   MealLog,
+  MemberStatus,
   MenuDay,
   MenuFetchLog,
   MenuItem,
+  Person,
   Preferences,
   RecentMeal,
   Restaurant,
@@ -74,6 +78,15 @@ export interface CallLogInput {
   prompt: string
 }
 
+export interface InitiativeInput {
+  date: string
+  title: string
+  time: string | null
+  restaurantId: number | null
+  invite: string[]
+  assistantIds: string[]
+}
+
 export function createApi(getToken: GetToken) {
   const get = <T>(p: string) => request<T>(getToken, 'GET', p)
   const send = <T>(m: string, p: string, b?: unknown) => request<T>(getToken, m, p, b)
@@ -111,6 +124,31 @@ export function createApi(getToken: GetToken) {
     logCall: (call: CallLogInput) => request<unknown>(getToken, 'POST', '/calls', call, true),
     publishFixedMenu: (restaurantId: number, items: MenuItem[]) =>
       send('POST', '/menus/fixed', { restaurantId, items }),
+
+    initiatives: {
+      list: (date: string) => get<Initiative[]>(`/initiatives?date=${date}`),
+      people: () => get<Person[]>('/initiatives/people'),
+      create: (b: InitiativeInput) => send<Initiative>('POST', '/initiatives', b),
+      /** The initiative plus the chat messages after `after`. */
+      get: (id: number, after: number) =>
+        get<{ initiative: Initiative; messages: InitiativeMessage[] }>(
+          `/initiatives/${id}?after=${after}`,
+        ),
+      remove: (id: number) => send('DELETE', `/initiatives/${id}`),
+      setPlan: (id: number, plan: { restaurantId: number | null; time: string | null }) =>
+        send('PUT', `/initiatives/${id}/plan`, plan),
+      say: (id: number, text: string) => send('POST', `/initiatives/${id}/messages`, { text }),
+      answer: (id: number, status: Exclude<MemberStatus, 'invited' | 'requested'>) =>
+        send('PUT', `/initiatives/${id}/status`, { status }),
+      invite: (id: number, userIds: string[]) =>
+        send('POST', `/initiatives/${id}/members`, { userIds }),
+      decide: (id: number, userId: string, approve: boolean) =>
+        send('PUT', `/initiatives/${id}/members/${encodeURIComponent(userId)}`, { approve }),
+      addAssistant: (id: number, assistantId: string) =>
+        send('POST', `/initiatives/${id}/assistants`, { assistantId }),
+      removeAssistant: (id: number, assistantId: string) =>
+        send('DELETE', `/initiatives/${id}/assistants/${encodeURIComponent(assistantId)}`),
+    },
 
     admin: {
       restaurants: () => get<AdminRestaurant[]>('/admin/restaurants'),

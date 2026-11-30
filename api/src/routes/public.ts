@@ -110,7 +110,10 @@ publicRoutes.post('/taste', async (c) => {
   return c.json(await tasteFor(today, body.freeText, body.meals))
 })
 
-async function buildToday(date: string, viewer: string | null = null): Promise<TodayResponse> {
+export async function buildToday(
+  date: string,
+  viewer: string | null = null,
+): Promise<TodayResponse> {
   const since = addDays(date, -OPINION_WINDOW_DAYS)
 
   const [rs, items, meals, notes, fetches, plans] = await Promise.all([

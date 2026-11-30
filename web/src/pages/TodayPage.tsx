@@ -10,6 +10,7 @@ import { Fragment, type ReactNode, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { useAppAuth } from '../auth.tsx'
+import { InitiativeSection } from '../components/InitiativeSection.tsx'
 import { MealForm } from '../components/MealForm.tsx'
 import { AuthorAvatar, formatDistance, Notice, SENTIMENT_ICON, Sheet } from '../components/ui.tsx'
 import { useChoosePlan, useTaste, useToday, useUserData } from '../data.ts'
@@ -63,6 +64,8 @@ export function TodayPage() {
               )}
             </Chalkboard>
           )}
+
+          <InitiativeSection date={today.data.date} />
 
           <section className="stack">
             <h2 className="menu-heading">{t('today.allRestaurants')}</h2>

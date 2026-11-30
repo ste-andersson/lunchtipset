@@ -134,3 +134,64 @@ export const mealLogs = pgTable(
   },
   (t) => [index('meal_logs_user_idx').on(t.userId, t.date)],
 )
+
+/** A lunch initiative: someone proposes lunch on a date and invites colleagues. */
+export const initiatives = pgTable(
+  'initiatives',
+  {
+    id: serial('id').primaryKey(),
+    creatorId: text('creator_id').notNull(),
+    date: date('date').notNull(),
+    title: text('title').notNull(),
+    time: text('time'),
+    restaurantId: integer('restaurant_id').references(() => restaurants.id, {
+      onDelete: 'set null',
+    }),
+    createdAt: createdAt(),
+  },
+  (t) => [index('initiatives_date_idx').on(t.date)],
+)
+
+export const initiativeMembers = pgTable(
+  'initiative_members',
+  {
+    initiativeId: integer('initiative_id')
+      .notNull()
+      .references(() => initiatives.id, { onDelete: 'cascade' }),
+    userId: text('user_id').notNull(),
+    /** 'joined' | 'maybe' | 'invited' | 'requested' | 'declined' */
+    status: text('status').notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.initiativeId, t.userId] })],
+)
+
+export const initiativeAssistants = pgTable(
+  'initiative_assistants',
+  {
+    initiativeId: integer('initiative_id')
+      .notNull()
+      .references(() => initiatives.id, { onDelete: 'cascade' }),
+    assistantId: text('assistant_id').notNull(),
+    addedBy: text('added_by').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.initiativeId, t.assistantId] })],
+)
+
+export const initiativeMessages = pgTable(
+  'initiative_messages',
+  {
+    id: serial('id').primaryKey(),
+    initiativeId: integer('initiative_id')
+      .notNull()
+      .references(() => initiatives.id, { onDelete: 'cascade' }),
+    /** 'user' | 'assistant' | 'system' */
+    kind: text('kind').notNull(),
+    userId: text('user_id'),
+    assistantId: text('assistant_id'),
+    text: text('text').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('initiative_messages_idx').on(t.initiativeId, t.id)],
+)

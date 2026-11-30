@@ -1477,7 +1477,8 @@ input[type="file"] {
   display: grid;
   grid-template-columns: 56px 1fr 56px;
   align-items: center;
-  padding: calc(8px + env(safe-area-inset-top)) 8px 8px;
+  /* Background runs full width; the content lines up with the message list (max 760px) */
+  padding: calc(8px + env(safe-area-inset-top)) max(8px, calc((100% - 760px) / 2 + 8px)) 8px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
@@ -1679,4 +1680,205 @@ input[type="file"] {
     animation: none;
     opacity: 0.7;
   }
+}
+
+/* ---------- Lunch initiatives ---------- */
+
+.initiative {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 14px 16px;
+}
+.initiative__main {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.initiative__title {
+  display: inline;
+  margin: 0;
+  font-family: var(--font-head);
+  font-size: 1.25rem;
+}
+.initiative__by {
+  display: inline;
+  margin: 0 0 0 8px;
+  color: var(--muted);
+  font-family: var(--font-head);
+  font-size: 0.95rem;
+  font-style: italic;
+}
+.initiative__open {
+  white-space: nowrap;
+}
+@media (max-width: 560px) {
+  .initiative {
+    grid-template-columns: 1fr;
+  }
+}
+.initiative__who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.initiative__faces {
+  display: inline-flex;
+  gap: 4px;
+}
+.initiative__face.is-invited,
+.initiative__face.is-maybe {
+  opacity: 0.45;
+}
+.initiative__actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.initiative__state {
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: var(--leaf);
+}
+.initiative__assistant {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding-left: 4px;
+}
+.initiative__assistant .avatar,
+.initiative__members .avatar {
+  width: 28px;
+  height: 28px;
+  font-size: 0.9rem;
+  border-width: 1.5px;
+}
+.initiative__members {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.initiative__members li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.initiative__name {
+  font-weight: 700;
+  flex: 1;
+}
+.initiative__decide {
+  display: flex;
+  gap: 6px;
+  width: 100%;
+  padding-left: 38px;
+}
+
+/* Group chat, on top of the SMS styles */
+.sms__title {
+  font-size: 1rem;
+}
+.sms__sub {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.sms__info {
+  background: none;
+  border: 0;
+  font-size: 1.5rem;
+  cursor: pointer;
+}
+.sms__sender {
+  margin: 6px 0 0 36px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+.gchat__line {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+.gchat__line .sms__bubble {
+  max-width: calc(78% - 34px);
+}
+.gchat__line .sms__bubble--me {
+  margin-left: auto;
+  max-width: 78%;
+}
+.gchat__face {
+  flex-shrink: 0;
+  width: 30px;
+  margin-bottom: 6px;
+}
+.gchat__face .avatar,
+.gchat__face .author__avatar {
+  width: 30px;
+  height: 30px;
+  font-size: 0.85rem;
+  border-width: 1.5px;
+}
+.gchat__answer {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px max(12px, calc((100% - 760px) / 2 + 12px));
+  background: var(--mustard-soft);
+  border-top: 1px solid var(--border);
+}
+.gchat__answer p {
+  margin: 0;
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+.gchat__plan {
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  padding: 8px max(14px, calc((100% - 760px) / 2 + 14px));
+  background: var(--mustard-soft);
+  border-bottom: 1px solid var(--border);
+  font-size: 0.9rem;
+}
+.gchat__plan p {
+  margin: 0;
+}
+.gchat__plan-label {
+  font-weight: 800;
+  color: var(--muted);
+}
+
+.initiative__plan {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.gchat__plan-edit {
+  padding: 0;
+  border: 0;
+  border-bottom: 1px dashed var(--muted);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.gchat__plan-edit:hover {
+  border-bottom-style: solid;
 }

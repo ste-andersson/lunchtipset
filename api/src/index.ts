@@ -13,6 +13,7 @@ import { env } from './env.ts'
 import { fetchAllMenus } from './menus/fetcher.ts'
 import { adminRoutes } from './routes/admin.ts'
 import { contributeRoutes } from './routes/contribute.ts'
+import { initiativeRoutes } from './routes/initiatives.ts'
 import { meRoutes } from './routes/me.ts'
 import { publicRoutes } from './routes/public.ts'
 import { ensureAgents } from './voice/syncAgents.ts'
@@ -22,6 +23,7 @@ const app = new Hono<{ Variables: AuthVars }>()
 app.use('/api/*', logger(), auth)
 app.route('/api', publicRoutes)
 app.route('/api/me', meRoutes)
+app.route('/api/initiatives', initiativeRoutes)
 app.route('/api/admin', adminRoutes)
 app.route('/api', contributeRoutes)
 app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404))

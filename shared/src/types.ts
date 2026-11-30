@@ -219,3 +219,52 @@ export interface ChatReply {
   /** Tools to run in the browser; answer them with a functionResponse turn. */
   calls: ChatToolCall[]
 }
+
+/** Where someone stands in a lunch initiative. */
+export const MEMBER_STATUSES = ['joined', 'maybe', 'invited', 'requested', 'declined'] as const
+export type MemberStatus = (typeof MEMBER_STATUSES)[number]
+
+export interface InitiativeMember extends Author {
+  userId: string
+  status: MemberStatus
+  isCreator: boolean
+  isMe: boolean
+}
+
+/** A lunch initiative: public to everyone signed in, with a group chat. */
+export interface Initiative {
+  id: number
+  date: string
+  title: string
+  /** Free text such as "11:45". */
+  time: string | null
+  restaurant: { id: number; name: string } | null
+  creator: Author | null
+  members: InitiativeMember[]
+  assistantIds: string[]
+  /** Assistants that are working out an answer right now. */
+  thinking: string[]
+  /** The viewer's own relation: null if they have no part in it yet. */
+  myStatus: MemberStatus | null
+  isCreator: boolean
+  /** The viewer may write in the chat. */
+  canWrite: boolean
+}
+
+export interface InitiativeMessage {
+  id: number
+  kind: 'user' | 'assistant' | 'system'
+  /** Set for users. */
+  userId: string | null
+  /** Set for assistants. */
+  assistantId: string | null
+  author: Author | null
+  isMe: boolean
+  text: string
+  createdAt: string
+}
+
+/** Someone who can be invited. */
+export interface Person extends Author {
+  userId: string
+}
