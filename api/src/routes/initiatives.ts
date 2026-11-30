@@ -22,7 +22,7 @@ import {
   userProfiles,
 } from '../db/schema.ts'
 import { thinkingIn, triggerAssistants } from '../initiatives/assistants.ts'
-import { authors } from '../users.ts'
+import { allUsers, authors } from '../users.ts'
 import { idParam, parseJson } from './parse.ts'
 import { isoDateSchema } from './validation.ts'
 
@@ -111,14 +111,24 @@ async function notice(initiativeId: number, text: string) {
 const firstName = async (userId: string) =>
   (await authors([userId])).get(userId)?.name.split(' ')[0] ?? 'Någon'
 
-/** Everyone you could invite: people who have set up the app. */
+/** Everyone you could invite: all accounts, or, without Clerk, people who have saved preferences. */
 initiativeRoutes.get('/people', async (c) => {
   const me = userIdOf(c)
-  const rows = await db.select({ userId: userProfiles.userId }).from(userProfiles)
-  const found = await authors(rows.map((r) => r.userId).filter((id) => id !== me))
-  const list: Person[] = []
-  for (const [userId, a] of found) if (a) list.push({ userId, ...a })
-  return c.json(list.sort((a, b) => a.name.localeCompare(b.name, 'sv')))
+  let list: Person[] | null = null
+  try {
+    list = await allUsers()
+  } catch (err) {
+    console.warn('Could not list Clerk users', err instanceof Error ? err.message : err)
+  }
+  if (!list) {
+    const rows = await db.select({ userId: userProfiles.userId }).from(userProfiles)
+    const found = await authors(rows.map((r) => r.userId))
+    list = []
+    for (const [userId, a] of found) if (a) list.push({ userId, ...a })
+  }
+  return c.json(
+    list.filter((p) => p.userId !== me).sort((a, b) => a.name.localeCompare(b.name, 'sv')),
+  )
 })
 
 initiativeRoutes.get('/', async (c) => {
