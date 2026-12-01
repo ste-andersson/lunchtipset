@@ -13,6 +13,11 @@ import { authors } from './users.ts'
 /** How long a phone rings before it counts as missed. */
 export const RING_MS = 90_000
 const CALL_COOLDOWN_MS = 5 * 60_000
+/**
+ * Messages stay available this long, for every device. The chat lives on the device, so
+ * the phone and the laptop each need to be able to fetch it; they ignore ones they have.
+ */
+const MESSAGE_KEEP_MS = 3 * 24 * 3600_000
 const MESSAGE_WINDOW_MS = 10 * 60_000
 const MESSAGES_PER_WINDOW = 3
 
@@ -60,7 +65,7 @@ export async function sendMessage(input: {
     kind: 'message',
     text: input.text,
     mission: input.reason,
-    status: 'pending',
+    status: 'sent',
   })
   void notify([input.userId], {
     title: assistantName(input.assistantId),
@@ -162,7 +167,7 @@ export async function listInbox(userId: string): Promise<Inbox> {
         and(
           eq(inboxItems.userId, userId),
           eq(inboxItems.kind, 'message'),
-          eq(inboxItems.status, 'pending'),
+          gt(inboxItems.createdAt, new Date(Date.now() - MESSAGE_KEEP_MS)),
         ),
       )
       .orderBy(inboxItems.createdAt),
@@ -193,20 +198,6 @@ export async function listInbox(userId: string): Promise<Inbox> {
       }
     }),
   }
-}
-
-export async function ackMessages(userId: string, ids: string[]) {
-  if (ids.length === 0) return
-  await db
-    .update(inboxItems)
-    .set({ status: 'delivered' })
-    .where(
-      and(
-        eq(inboxItems.userId, userId),
-        eq(inboxItems.kind, 'message'),
-        inArray(inboxItems.id, ids),
-      ),
-    )
 }
 
 /** Picks up: marks the call answered and hands over the errand and everything the assistant knows. */

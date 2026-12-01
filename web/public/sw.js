@@ -16,7 +16,11 @@ self.addEventListener('push', (event) => {
     (async () => {
       // With the app open and in view the app shows it itself (ringing screen, new messages).
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-      if (windows.some((w) => w.visibilityState === 'visible')) return
+      const visible = windows.filter((w) => w.visibilityState === 'visible')
+      if (visible.length > 0) {
+        for (const w of visible) w.postMessage({ type: 'push', kind: data.kind })
+        return
+      }
       await self.registration.showNotification(data.title || 'Lunchlinjen', {
         body: data.body || '',
         icon: '/apple-touch-icon.png',

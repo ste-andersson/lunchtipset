@@ -6,7 +6,14 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { useAppAuth } from '../auth.tsx'
 import { buildSystemPrompt } from '../call/prompt.ts'
 import { createLunchTools, type ToolContext } from '../call/tools.ts'
-import { type Item, loadThread, MAX_ITEMS, saveThread, trimContents } from '../chatStore.ts'
+import {
+  type Item,
+  loadThread,
+  MAX_ITEMS,
+  saveThread,
+  subscribeChats,
+  trimContents,
+} from '../chatStore.ts'
 import { Notice } from '../components/ui.tsx'
 import {
   newId,
@@ -164,6 +171,19 @@ function ChatScreen() {
     if (inputRef.current) inputRef.current.style.height = 'auto'
     void deliver(text)
   }
+
+  // The assistant may write to you while this chat is open: take the new message in.
+  useEffect(
+    () =>
+      subscribeChats(() => {
+        if (sendingRef.current) return
+        const stored = loadThread(assistantId)
+        if (!stored.unread) return
+        setItems(stored.items)
+        contentsRef.current = stored.contents
+      }),
+    [assistantId],
+  )
 
   // Save once a round is over, when the history and the display agree.
   useEffect(() => {

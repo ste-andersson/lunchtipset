@@ -226,7 +226,7 @@ export const inboxItems = pgTable(
     text: text('text').notNull(),
     /** Why: for a call, the assistant's errand. */
     mission: text('mission'),
-    /** message: 'pending' | 'delivered'. call: 'ringing' | 'answered' | 'declined' | 'missed' | 'done'. */
+    /** message: 'sent'. call: 'ringing' | 'answered' | 'declined' | 'missed' | 'done'. */
     status: text('status').notNull(),
     createdAt: createdAt(),
   },

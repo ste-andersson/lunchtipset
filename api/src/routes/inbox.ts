@@ -5,14 +5,7 @@ import { z } from 'zod'
 import { type AuthVars, requireUser, userIdOf } from '../auth.ts'
 import { db } from '../db/index.ts'
 import { pushSubscriptions } from '../db/schema.ts'
-import {
-  ackMessages,
-  answerCall,
-  declineCall,
-  finishCall,
-  listInbox,
-  sweepMissedCalls,
-} from '../inbox.ts'
+import { answerCall, declineCall, finishCall, listInbox, sweepMissedCalls } from '../inbox.ts'
 import { triggerAssistants } from '../initiatives/assistants.ts'
 import { parseJson } from './parse.ts'
 
@@ -29,12 +22,6 @@ inboxRoutes.get('/inbox', async (c) => {
   // Anything that rang out is settled before we answer.
   react(await sweepMissedCalls())
   return c.json(await listInbox(userIdOf(c)))
-})
-
-inboxRoutes.post('/inbox/ack', async (c) => {
-  const { ids } = await parseJson(c, z.object({ ids: z.array(z.string().max(64)).max(100) }))
-  await ackMessages(userIdOf(c), ids)
-  return c.json({ ok: true })
 })
 
 inboxRoutes.post('/incoming/:id/answer', async (c) => {

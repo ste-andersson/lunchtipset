@@ -11,7 +11,10 @@ import { useApi, useAssistants } from './data.ts'
 import { Avatar } from './pages/RingPage.tsx'
 import { refreshPushSubscription } from './push.ts'
 
-const POLL_MS = 6000
+const POLL_MS = 4000
+const TOAST_MS = 9000
+/** Older messages (fetched on a new device) are added quietly, without a banner. */
+const TOAST_FRESH_MS = 2 * 60_000
 
 /** What assistants have sent you, polled while the app is open. */
 function useInboxQuery() {
@@ -38,6 +41,21 @@ export function InboxWatcher() {
   const assistants = useAssistants()
   const inbox = useInboxQuery()
   const acked = useRef(new Set<string>())
+  const qc = useQueryClient()
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
+  const [toast, setToast] = useState<{ assistant: Assistant; text: string } | null>(null)
+
+  // A push that arrives while the app is open is not shown as a notification; the service
+  // worker nudges the app instead, so a ringing phone appears at once, not at the next poll.
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return
+    const onMessage = (e: MessageEvent) => {
+      if (e.data?.type === 'push') void qc.invalidateQueries({ queryKey: ['inbox'] })
+    }
+    navigator.serviceWorker.addEventListener('message', onMessage)
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage)
+  }, [qc])
 
   useEffect(() => {
     if (userId) void refreshPushSubscription(api).catch(() => {})
@@ -50,16 +68,43 @@ export function InboxWatcher() {
     if (fresh.length === 0) return
     for (const m of fresh) {
       const a = assistants.data.find((x) => x.id === m.assistantId)
-      if (a) appendIncoming(a.id, a.name, m)
+      const added = !!a && appendIncoming(a.id, a.name, m)
+      const fresh = Date.now() - Date.parse(m.createdAt) < TOAST_FRESH_MS
+      if (a && added && fresh && pathname !== `/ring/${a.id}/sms`) {
+        setToast({ assistant: a, text: m.text })
+      }
       acked.current.add(m.id)
     }
-    void api.ackInbox(fresh.map((m) => m.id)).catch(() => {
-      // Delivered again next time; the thread ignores a message it already has.
-      for (const m of fresh) acked.current.delete(m.id)
-    })
-  }, [messages, assistants.data, api])
+  }, [messages, assistants.data, pathname])
 
-  return <IncomingCall />
+  // The banner goes away by itself.
+  useEffect(() => {
+    if (!toast) return
+    const id = setTimeout(() => setToast(null), TOAST_MS)
+    return () => clearTimeout(id)
+  }, [toast])
+
+  return (
+    <>
+      <IncomingCall />
+      {toast && (
+        <button
+          type="button"
+          className="toast"
+          onClick={() => {
+            navigate(`/ring/${toast.assistant.id}/sms`)
+            setToast(null)
+          }}
+        >
+          <Avatar assistant={toast.assistant} />
+          <span className="toast__body">
+            <strong>{toast.assistant.name}</strong>
+            <span>{toast.text}</span>
+          </span>
+        </button>
+      )}
+    </>
+  )
 }
 
 /** Per assistant: how many messages are waiting in your chat with them. */
@@ -100,6 +145,11 @@ function IncomingCall() {
   )
   const assistant: Assistant | undefined = assistants.data?.find((a) => a.id === call?.assistantId)
   const visible = !!call && !!assistant && !inCall
+  const dialogRef = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const d = dialogRef.current
+    if (visible && d && !d.open) d.showModal()
+  }, [visible])
 
   useEffect(() => {
     if (!visible) return
@@ -122,10 +172,13 @@ function IncomingCall() {
   }
 
   return (
-    <div
+    // A dialog in the browser's top layer, so it covers everything, even other open dialogs.
+    <dialog
+      ref={dialogRef}
       className="ringing"
-      role="alertdialog"
       aria-label={t('incoming.title', { name: assistant.name })}
+      // It can only be answered or declined, not dismissed with Escape.
+      onCancel={(e) => e.preventDefault()}
     >
       <div className="ringing__who">
         <Avatar assistant={assistant} size="xl" />
@@ -156,6 +209,6 @@ function IncomingCall() {
           <span>{t('incoming.answer')}</span>
         </div>
       </div>
-    </div>
+    </dialog>
   )
 }
