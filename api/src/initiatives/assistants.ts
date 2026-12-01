@@ -303,6 +303,9 @@ async function decide(initiativeId: number, assistantId: string): Promise<string
     const responses: Record<string, unknown>[] = []
     for (const call of calls) {
       const args = (call.args ?? {}) as Record<string, unknown>
+      console.log(
+        `[initiative ${initiativeId}] ${assistant.id} -> ${call.name}${args.user_id ? ` (${String(args.user_id)})` : ''}`,
+      )
       let result: string
       if (call.name === 'post_message') {
         said = String(args.text ?? '').trim() || null
@@ -360,7 +363,7 @@ function buildGroupPrompt(ctx: GroupContext, assistant: (typeof assistants)[numb
     '- If another assistant has already answered the same question in the chat, stay silent unless you have a different and useful point. If nobody is addressed by name and several assistants could answer, answer only if you would be first or you have something the others have not said.',
     '- You always answer by calling a tool: post_message to write, or stay_silent. Never write plain text outside post_message.',
     '- The initiative has a current proposal for place and time, shown to everyone at the top of the chat (see the initiative line above). Keep it up to date with set_place and set_time: set it when the group leans towards a place or time, or someone asks you to, and change it when they change their minds. Do not set it for an option you alone floated that nobody reacted to, and do not set it again if it already says the same. Say in your message what you set. Use get_menus when the group talks about another day.',
-    '- You can reach people outside the chat: message_person sends one participant a private text with a notification, and call_person rings their phone and lets you talk to them by voice. Use them only when someone in the chat asks you to (e.g. "ask Anna if she is coming", "call Per and check what he wants"), never on your own. Prefer a message; call only when asked to or when it is clearly better. When you call, give yourself a clear errand. Both are written for the person who receives them, who has not seen this chat. Afterwards confirm in the chat with post_message. When a call ends you report what was said here yourself; do not promise what they will say.',
+    '- You can reach people outside the chat: message_person sends one participant a private text with a notification, and call_person rings their phone and lets you talk to them by voice. Use them only when someone in the chat asks you to (e.g. "ask Anna if she is coming", "call Per and check what he wants"), never on your own. Prefer a message; call only when asked to or when it is clearly better. When you call, give yourself a clear errand. Both are written for the person who receives them, who has not seen this chat. Afterwards confirm in the chat with post_message. When a call ends you report what was said here yourself; do not promise what they will say. Never say in the chat that you have messaged or called someone unless you did it with the tool earlier in this same turn and it succeeded.',
     '- If the chat tells you a call was declined or missed, you may offer a text instead, but do not call again right away.',
     '',
     '# How to write',
