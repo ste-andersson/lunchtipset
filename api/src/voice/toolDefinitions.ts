@@ -117,6 +117,42 @@ export const clientTools: ClientToolDefinition[] = [
     },
   },
   {
+    name: 'message_person',
+    description:
+      'Send a text message to a colleague on the caller\'s behalf; they get a notification. Only when the caller asks you to (e.g. "ask Anna if she wants lunch"). Write it for the colleague, who has not seen this conversation. Then confirm briefly in words. If the tool says several colleagues match, ask which one.',
+    required: ['person_name', 'text'],
+    properties: {
+      person_name: { type: 'string', description: "The colleague's name as the caller says it" },
+      text: {
+        type: 'string',
+        description:
+          'The message, in your own voice, addressed to the colleague and self-contained',
+      },
+      reason: {
+        type: 'string',
+        description: 'One short sentence: what the caller asked you to do',
+      },
+    },
+  },
+  {
+    name: 'call_person',
+    description:
+      "Phone a colleague on the caller's behalf; their phone rings and, if they pick up, you talk to them yourself. Only when the caller asks you to. Afterwards you text the caller how it went. If the tool says several colleagues match, ask which one.",
+    required: ['person_name', 'mission', 'opening'],
+    properties: {
+      person_name: { type: 'string', description: "The colleague's name as the caller says it" },
+      mission: {
+        type: 'string',
+        description: 'Your errand on the phone: what to find out or get across',
+      },
+      opening: {
+        type: 'string',
+        description:
+          'The first thing you say when they pick up, in your own voice, one or two short sentences saying who you are and why you call',
+      },
+    },
+  },
+  {
     name: 'remove_dish',
     description:
       "Remove a dish from today's menu when the caller says it is wrong, not served or sold out.",

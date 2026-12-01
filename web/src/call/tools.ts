@@ -32,6 +32,8 @@ export interface ToolContext {
   onMenuChanged: () => void
   /** Choose (or clear, with null) where the caller will have lunch on a date. */
   choosePlan: (date: string, restaurantId: number | null) => Promise<unknown>
+  /** The assistant being talked to, so what it sends on the caller's behalf comes from it. */
+  assistantId: string
 }
 
 type Params = Record<string, unknown>
@@ -221,6 +223,41 @@ export function createLunchTools(get: () => ToolContext) {
       return clear
         ? `Removed the caller's choice of ${r.name}.`
         : `Saved: the caller is going to ${r.name} today. Colleagues can see it.`
+    },
+
+    message_person: async (p: Params) => {
+      const ctx = get()
+      if (!ctx.isSignedIn) return 'Failed: the caller must sign in in the app to reach colleagues.'
+      const personName = str(p.person_name)
+      const text = str(p.text)
+      if (!personName || !text) return 'Need person_name and text.'
+      const r = await ctx.api.reach({
+        assistantId: ctx.assistantId,
+        kind: 'message',
+        personName,
+        text,
+        reason: str(p.reason),
+      })
+      if (r.ok) ctx.report(`Message to ${personName}`)
+      return r.result
+    },
+
+    call_person: async (p: Params) => {
+      const ctx = get()
+      if (!ctx.isSignedIn) return 'Failed: the caller must sign in in the app to reach colleagues.'
+      const personName = str(p.person_name)
+      const mission = str(p.mission)
+      const opening = str(p.opening)
+      if (!personName || !mission || !opening) return 'Need person_name, mission and opening.'
+      const r = await ctx.api.reach({
+        assistantId: ctx.assistantId,
+        kind: 'call',
+        personName,
+        mission,
+        opening,
+      })
+      if (r.ok) ctx.report(`Calling ${personName}`)
+      return r.result
     },
 
     save_restaurant_note: async (p: Params) => {

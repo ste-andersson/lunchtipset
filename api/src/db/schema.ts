@@ -220,6 +220,8 @@ export const inboxItems = pgTable(
     initiativeId: integer('initiative_id').references(() => initiatives.id, {
       onDelete: 'cascade',
     }),
+    /** Who asked the assistant to reach out, when it was not a lunch initiative's chat. */
+    requesterId: text('requester_id'),
     /** 'message' | 'call' */
     kind: text('kind').notNull(),
     /** The message, or the first thing the assistant says when the call is picked up. */

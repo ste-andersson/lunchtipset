@@ -1,7 +1,7 @@
 import { ConversationProvider, type Language, useConversation } from '@elevenlabs/react'
 import { type CallBrief, type CallLine, rankRestaurants } from '@lunch/shared'
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useAppAuth } from '../auth.tsx'
@@ -15,6 +15,7 @@ import {
 } from '../call/phoneAudio.ts'
 import { buildSystemPrompt } from '../call/prompt.ts'
 import { createLunchTools, type ToolContext } from '../call/tools.ts'
+import { CaptionsIcon, MicIcon, SpeakerIcon } from '../components/CallIcons.tsx'
 import { Handset } from '../components/Handset.tsx'
 import { Notice } from '../components/ui.tsx'
 import { useApi, useAssistants, useChoosePlan, useTaste, useToday, useUserData } from '../data.ts'
@@ -138,6 +139,7 @@ function CallScreen() {
       report: (text) => setActions((a) => [...a, text]),
       onMenuChanged: () => void qc.invalidateQueries({ queryKey: ['today'] }),
       choosePlan,
+      assistantId: assistantId ?? '',
     }
   }
   const tools = useMemo(
@@ -398,20 +400,20 @@ function CallScreen() {
       <div className="call__controls">
         <ControlButton
           label={t('call.mute')}
-          icon="🎙"
+          icon={<MicIcon off={conversation.isMuted} />}
           on={conversation.isMuted}
           disabled={phase !== 'connected'}
           onClick={() => conversation.setMuted(!conversation.isMuted)}
         />
         <ControlButton
           label={t('call.speaker')}
-          icon="🔈"
+          icon={<SpeakerIcon off={speakerOff} />}
           on={speakerOff}
           onClick={toggleSpeaker}
         />
         <ControlButton
           label={t('call.captions')}
-          icon="CC"
+          icon={<CaptionsIcon />}
           on={captions}
           onClick={() => setCaptions((c) => !c)}
         />
@@ -453,7 +455,7 @@ function CallScreen() {
 
 function ControlButton(props: {
   label: string
-  icon: string
+  icon: ReactNode
   on: boolean
   disabled?: boolean
   onClick: () => void

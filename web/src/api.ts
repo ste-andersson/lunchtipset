@@ -80,6 +80,16 @@ export interface CallLogInput {
   prompt: string
 }
 
+export interface ReachInput {
+  assistantId: string
+  kind: 'message' | 'call'
+  personName: string
+  text?: string
+  reason?: string
+  mission?: string
+  opening?: string
+}
+
 export interface InitiativeInput {
   date: string
   title: string
@@ -128,6 +138,8 @@ export function createApi(getToken: GetToken) {
       send('POST', '/menus/fixed', { restaurantId, items }),
 
     inbox: () => get<Inbox>('/me/inbox'),
+    /** An assistant texts or phones a colleague because its user asked it to. */
+    reach: (r: ReachInput) => send<{ ok: boolean; result: string }>('POST', '/me/reach', r),
     /** Pick up a call an assistant placed; returns its errand and everything it knows. */
     answerCall: (id: string) =>
       send<CallBrief>('POST', `/me/incoming/${encodeURIComponent(id)}/answer`),

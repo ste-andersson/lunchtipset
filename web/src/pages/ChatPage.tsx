@@ -81,6 +81,7 @@ function ChatScreen() {
       report: (text) => addItem('note', text),
       onMenuChanged: () => void qc.invalidateQueries({ queryKey: ['today'] }),
       choosePlan,
+      assistantId,
     }
   }
   const tools = useMemo(

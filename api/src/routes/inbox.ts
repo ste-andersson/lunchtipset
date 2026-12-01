@@ -5,7 +5,14 @@ import { z } from 'zod'
 import { type AuthVars, requireUser, userIdOf } from '../auth.ts'
 import { db } from '../db/index.ts'
 import { pushSubscriptions } from '../db/schema.ts'
-import { answerCall, declineCall, finishCall, listInbox, sweepMissedCalls } from '../inbox.ts'
+import {
+  answerCall,
+  declineCall,
+  finishCall,
+  listInbox,
+  reach,
+  sweepMissedCalls,
+} from '../inbox.ts'
 import { triggerAssistants } from '../initiatives/assistants.ts'
 import { parseJson } from './parse.ts'
 
@@ -22,6 +29,23 @@ inboxRoutes.get('/inbox', async (c) => {
   // Anything that rang out is settled before we answer.
   react(await sweepMissedCalls())
   return c.json(await listInbox(userIdOf(c)))
+})
+
+/** Someone asks an assistant, in a private chat or call, to text or phone a colleague. */
+inboxRoutes.post('/reach', async (c) => {
+  const body = await parseJson(
+    c,
+    z.object({
+      assistantId: z.string().max(64),
+      kind: z.enum(['message', 'call']),
+      personName: z.string().trim().min(1).max(100),
+      text: z.string().max(1000).optional(),
+      reason: z.string().max(500).optional(),
+      mission: z.string().max(1000).optional(),
+      opening: z.string().max(500).optional(),
+    }),
+  )
+  return c.json(await reach({ ...body, requesterId: userIdOf(c) }))
 })
 
 inboxRoutes.post('/incoming/:id/answer', async (c) => {

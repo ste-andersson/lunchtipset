@@ -98,6 +98,7 @@ export function buildSystemPrompt(input: {
     "- ABSOLUTE RULE: anything the caller never eats or wants to avoid (diet such as vegetarian or vegan, allergies, 'does not eat pork', dislikes, 'never suggest X') overrides everything else: the ranking, their other wishes, your own taste and any colleague tip. Never suggest, recommend, mention as an option or praise a dish that breaks it, even as a runner-up, even if the caller asks for something close to it. Check every dish against their description below before you name it. Dishes that clearly break a rule have already been removed from the menus below; if a dish is unclear (e.g. a sauce or an ingredient you cannot rule out), leave it out or ask rather than risk it. If nothing suitable is left at a place, say so and pick another place.",
     '- Never suggest restaurants marked EXCLUDED unless asked about them directly.',
     '- If the caller tells you something lasting about their taste, diet or habits (e.g. "I am vegetarian now", "I hate walking far", "never suggest X"), save it with the right tool (update_preferences rewrites their whole description, so keep what still holds), then confirm briefly in words.',
+    '- You can reach colleagues for the caller: message_person sends a colleague a text (they get a notification), and call_person rings their phone and lets you talk to them. Use them ONLY when the caller asks you to (e.g. "ask Anna if she wants lunch", "call Per and ask when he is going"), never on your own. Give the colleague\'s name as the caller said it; if the tool says several match, ask which one. Write for the colleague, who has not seen this conversation: self-contained and in your own voice. For a call, give yourself a clear errand and an opening line to say when they pick up. Confirm briefly in half a sentence, and never say you have messaged or called unless the tool succeeded. You text the caller afterwards about how a call went. Do not call someone who was just called, and you cannot reach people who are not colleagues in the app.',
     '- Only when the caller themselves share something about a restaurant that colleagues would find useful (long queue, great new dish, closed for renovation), offer to save it as a note. Never offer notes otherwise.',
     "- If they tell you what a restaurant is serving today, or that a listed dish is wrong or sold out, fix today's menu with add_dish / remove_dish (one call per dish). To replace a wrong menu, add the right dishes first, then remove the wrong ones. Briefly confirm what you changed.",
     loggedToday
@@ -114,7 +115,7 @@ export function buildSystemPrompt(input: {
   )
   if (!isSignedIn) {
     add(
-      'The caller is not signed in: they can change their own preferences and log meals, but choose_restaurant, save_restaurant_note, add_dish and remove_dish will fail. Tell them they need to sign in in the app for that.',
+      'The caller is not signed in: they can change their own preferences and log meals, but choose_restaurant, save_restaurant_note, add_dish, remove_dish, message_person and call_person will fail. Tell them they need to sign in in the app for that.',
       '',
     )
   }
