@@ -47,6 +47,9 @@ export const publicRoutes = new Hono<{ Variables: AuthVars }>()
 
 publicRoutes.get('/health', (c) => c.json({ ok: true }))
 
+/** The browser needs this public key to subscribe to notifications. Null when they are off. */
+publicRoutes.get('/push/key', (c) => c.json({ key: env.VAPID_PUBLIC_KEY ?? null }))
+
 publicRoutes.get('/me', (c) => {
   const userId = c.get('userId')
   return c.json(userId ? { userId, isAdmin: isAdmin(userId) } : null)

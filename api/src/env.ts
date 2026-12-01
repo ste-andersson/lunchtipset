@@ -18,6 +18,9 @@ const schema = z.object({
   ELEVENLABS_API_KEY: z.string().optional(),
   GEMINI_API_KEY: z.string().optional(),
   GEMINI_MODEL: z.string().default('gemini-2.5-flash'),
+  VAPID_PUBLIC_KEY: z.string().optional(),
+  VAPID_PRIVATE_KEY: z.string().optional(),
+  VAPID_SUBJECT: z.string().default('https://lunchlinjen.se'),
   /** Cron expression (Stockholm time) for the automatic menu fetch. Empty disables it. */
   MENU_FETCH_CRON: z.string().default('30 9 * * 1-5'),
 })

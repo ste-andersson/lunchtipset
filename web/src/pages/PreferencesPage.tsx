@@ -1,6 +1,7 @@
 import { type Preferences, WEIGHT_KEYS, WEIGHT_MAX } from '@lunch/shared'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { PushToggle } from '../components/PushToggle.tsx'
 import { formatDistance, Notice } from '../components/ui.tsx'
 import { useRestaurants, useUserData } from '../data.ts'
 import { LANGUAGES } from '../i18n.ts'
@@ -32,6 +33,11 @@ export function PreferencesPage() {
     <div className="stack">
       <h1>{t('prefs.title')}</h1>
       {!user.isSignedIn && <Notice>{t('prefs.guestNotice')}</Notice>}
+
+      <section className="panel">
+        <h2>{t('push.title')}</h2>
+        <PushToggle />
+      </section>
 
       <section className="panel">
         <h2>{t('prefs.freeText')}</h2>

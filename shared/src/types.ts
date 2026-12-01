@@ -221,7 +221,7 @@ export interface ChatReply {
 }
 
 /** Where someone stands in a lunch initiative. */
-export const MEMBER_STATUSES = ['joined', 'maybe', 'invited', 'requested', 'declined'] as const
+export const MEMBER_STATUSES = ['joined', 'maybe', 'invited', 'declined'] as const
 export type MemberStatus = (typeof MEMBER_STATUSES)[number]
 
 export interface InitiativeMember extends Author {
@@ -267,4 +267,37 @@ export interface InitiativeMessage {
 /** Someone who can be invited. */
 export interface Person extends Author {
   userId: string
+}
+
+/** A phone call an assistant is placing to you. */
+export interface InboxCall {
+  id: string
+  assistantId: string
+  createdAt: string
+  expiresAt: string
+}
+
+/** A text message an assistant sent you from a lunch initiative. */
+export interface InboxMessage {
+  id: string
+  assistantId: string
+  text: string
+  /** Why the assistant wrote, so the conversation has its background. */
+  context: string | null
+  createdAt: string
+}
+
+export interface Inbox {
+  calls: InboxCall[]
+  messages: InboxMessage[]
+}
+
+/** What an assistant has with it when you pick up its call. */
+export interface CallBrief {
+  assistantId: string
+  /** The first thing the assistant says, in character. */
+  opening: string
+  mission: string
+  /** The lunch initiative, its chat and everyone's data, as text for the prompt. */
+  briefing: string
 }

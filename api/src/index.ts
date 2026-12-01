@@ -10,9 +10,12 @@ import cron from 'node-cron'
 import { type AuthVars, auth } from './auth.ts'
 import { runMigrations } from './db/index.ts'
 import { env } from './env.ts'
+import { sweepMissedCalls } from './inbox.ts'
+import { triggerAssistants } from './initiatives/assistants.ts'
 import { fetchAllMenus } from './menus/fetcher.ts'
 import { adminRoutes } from './routes/admin.ts'
 import { contributeRoutes } from './routes/contribute.ts'
+import { inboxRoutes } from './routes/inbox.ts'
 import { initiativeRoutes } from './routes/initiatives.ts'
 import { meRoutes } from './routes/me.ts'
 import { publicRoutes } from './routes/public.ts'
@@ -23,6 +26,7 @@ const app = new Hono<{ Variables: AuthVars }>()
 app.use('/api/*', logger(), auth)
 app.route('/api', publicRoutes)
 app.route('/api/me', meRoutes)
+app.route('/api/me', inboxRoutes)
 app.route('/api/initiatives', initiativeRoutes)
 app.route('/api/admin', adminRoutes)
 app.route('/api', contributeRoutes)
@@ -43,6 +47,15 @@ if (existsSync(webDist)) {
 }
 
 await runMigrations()
+
+// Calls nobody answered become missed even when nobody has the app open.
+setInterval(() => {
+  sweepMissedCalls()
+    .then((ids) => {
+      for (const id of ids) triggerAssistants(id)
+    })
+    .catch((err) => console.error('Missed-call sweep failed', err))
+}, 20_000)
 
 if (env.ELEVENLABS_API_KEY) {
   // Don't block startup; a call made before this finishes waits for it instead.

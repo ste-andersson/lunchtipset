@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router'
 import { Notice, Sheet } from '../components/ui.tsx'
 import { useAssistants } from '../data.ts'
+import { useUnreadChats } from '../inbox.tsx'
 
 /** True when the browser would still ask the user about the microphone. */
 async function shouldAskForMicrophone() {
@@ -28,6 +29,7 @@ async function requestMicrophone() {
 export function RingPage() {
   const { t } = useTranslation()
   const assistants = useAssistants()
+  const unread = useUnreadChats()
   const [intro, setIntro] = useState(false)
   useEffect(() => {
     void shouldAskForMicrophone().then(setIntro)
@@ -62,6 +64,7 @@ export function RingPage() {
               >
                 <path d="M4 3h16a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H8.4l-4.1 3.7A.8.8 0 0 1 3 21.1V5a2 2 0 0 1 1-2z" />
               </svg>
+              {unread[a.id] && <span className="contact__badge">{unread[a.id]}</span>}
             </Link>
             <Link
               to={`/ring/${a.id}`}

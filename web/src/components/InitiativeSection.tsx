@@ -6,6 +6,7 @@ import { Link, useNavigate } from 'react-router'
 import { useAppAuth } from '../auth.tsx'
 import { useApi, useAssistants, useInitiatives, useRestaurants } from '../data.ts'
 import { Avatar } from '../pages/RingPage.tsx'
+import { PushToggle } from './PushToggle.tsx'
 import { AuthorAvatar, Sheet } from './ui.tsx'
 
 /** Answers an initiative as yourself and refreshes everything that shows it. */
@@ -47,18 +48,9 @@ export function ResponseButtons({ initiative: i }: { initiative: Initiative }) {
     </button>
   )
 
+  // Not in it (or said no): joining is one tap, nobody has to approve.
   if (i.myStatus === null || i.myStatus === 'declined') {
-    return (
-      <div className="initiative__actions">{btn('joined', t('initiative.askToJoin'), false)}</div>
-    )
-  }
-  if (i.myStatus === 'requested') {
-    return (
-      <div className="initiative__actions">
-        <span className="initiative__state">{t('initiative.requested')}</span>
-        {btn('declined', t('initiative.withdraw'))}
-      </div>
-    )
+    return <div className="initiative__actions">{btn('joined', t('initiative.join'), false)}</div>
   }
   return (
     <div className="initiative__actions">
@@ -78,7 +70,7 @@ export function Faces({ initiative: i }: { initiative: Initiative }) {
   return (
     <span className="initiative__faces">
       {i.members
-        .filter((m) => m.status !== 'declined' && m.status !== 'requested')
+        .filter((m) => m.status !== 'declined')
         .map((m) => (
           <span key={m.userId} className={`initiative__face is-${m.status}`}>
             <AuthorAvatar author={m} />
@@ -149,6 +141,7 @@ export function InitiativeSection({ date }: { date: string }) {
           </Link>
         </article>
       ))}
+      <PushToggle onlyOffer />
       <button type="button" className="btn btn--ghost" onClick={() => setCreating(true)}>
         {t('initiative.start')}
       </button>

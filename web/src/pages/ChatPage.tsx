@@ -6,6 +6,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { useAppAuth } from '../auth.tsx'
 import { buildSystemPrompt } from '../call/prompt.ts'
 import { createLunchTools, type ToolContext } from '../call/tools.ts'
+import { type Item, loadThread, MAX_ITEMS, saveThread, trimContents } from '../chatStore.ts'
 import { Notice } from '../components/ui.tsx'
 import {
   newId,
@@ -19,58 +20,9 @@ import {
 import { useKeyboardViewport } from '../useKeyboardViewport.ts'
 import { Avatar } from './RingPage.tsx'
 
-/** A conversation is kept on this device, like the thread in a phone's messages app. */
-interface Item {
-  id: string
-  /** note = something the assistant changed for you, shown as a small grey line */
-  role: 'user' | 'agent' | 'note'
-  text: string
-  at: number
-  failed?: boolean
-}
-interface Thread {
-  items: Item[]
-  /** What the model sees, including tool calls; the display items are derived from it. */
-  contents: ChatContent[]
-}
-
-const MAX_ITEMS = 80
-const MAX_CONTENTS = 40
 /** One reply can take a few rounds when the assistant uses tools. */
 const MAX_STEPS = 4
 const STAMP_GAP_MS = 60 * 60_000
-
-const storageKey = (assistantId: string) => `lunchlinjen-chat:${assistantId}`
-
-function loadThread(assistantId: string): Thread {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(storageKey(assistantId)) ?? 'null')
-    if (Array.isArray(parsed?.items) && Array.isArray(parsed?.contents)) return parsed as Thread
-  } catch {
-    // Storage blocked or corrupt: start a fresh thread.
-  }
-  return { items: [], contents: [] }
-}
-
-function saveThread(assistantId: string, thread: Thread) {
-  try {
-    localStorage.setItem(storageKey(assistantId), JSON.stringify(thread))
-  } catch {
-    // Private mode or full storage: the thread just won't survive a reload.
-  }
-}
-
-/** Drops the oldest turns, but never starts in the middle of a tool call. */
-function trimContents(contents: ChatContent[]): ChatContent[] {
-  let start = Math.max(0, contents.length - MAX_CONTENTS)
-  while (
-    start < contents.length &&
-    !(contents[start]?.role === 'user' && contents[start]?.parts.some((p) => 'text' in p))
-  ) {
-    start++
-  }
-  return contents.slice(start)
-}
 
 const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
 

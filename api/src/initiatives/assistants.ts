@@ -1,52 +1,15 @@
 import { FunctionCallingConfigMode } from '@google/genai'
-import {
-  addDays,
-  colleagueScore,
-  DEFAULT_PREFERENCES,
-  type MealLog,
-  type Preferences,
-  rankRestaurants,
-  type Suggestion,
-  type TodayResponse,
-  WEIGHT_KEYS,
-} from '@lunch/shared'
-import { asc, desc, eq, inArray } from 'drizzle-orm'
+import { asc, eq } from 'drizzle-orm'
 import { assistants } from '../data/assistants.ts'
 import { db } from '../db/index.ts'
-import {
-  initiativeAssistants,
-  initiativeMembers,
-  initiativeMessages,
-  initiatives,
-  mealLogs,
-  restaurants,
-  userProfiles,
-} from '../db/schema.ts'
+import { initiativeAssistants, initiativeMessages, initiatives, restaurants } from '../db/schema.ts'
 import { env } from '../env.ts'
+import { placeCall, sendMessage } from '../inbox.ts'
 import { gemini } from '../menus/extract.ts'
 import { buildToday } from '../routes/public.ts'
-import { authors } from '../users.ts'
+import { dataSections, type GroupContext, loadGroupContext, transcriptLines } from './context.ts'
 
-const HISTORY_DAYS = 21
-const TRANSCRIPT_MESSAGES = 40
 const WALK_METERS_PER_MINUTE = 80
-
-const WEIGHT_NAMES: Record<(typeof WEIGHT_KEYS)[number], string> = {
-  distance: 'short walk',
-  colleagues: "colleagues' opinions",
-  restaurantVariety: 'variety in restaurants',
-  dishVariety: 'variety in kinds of dishes',
-  taste: 'match with their own description of their taste',
-  price: 'low price',
-}
-
-interface Person {
-  name: string
-  maybe: boolean
-  prefs: Preferences
-  meals: MealLog[]
-  ranked: Suggestion[]
-}
 
 /** Assistants that are working out an answer, per initiative, so the chat can show "typing". */
 const thinking = new Map<number, Set<string>>()
@@ -170,14 +133,62 @@ const tools = [
       required: ['time'],
     },
   },
+  {
+    name: 'message_person',
+    description:
+      'Send a private text message to one participant (or invited person), who gets a notification. Only when someone in the chat asks you to message them or pass something on. Everyone in the chat sees a notice that you wrote to them, but not what you wrote. Follow up with post_message to confirm.',
+    parametersJsonSchema: {
+      type: 'object',
+      properties: {
+        user_id: { type: 'string', description: 'User id from the participant list' },
+        text: {
+          type: 'string',
+          description:
+            'The message, in your voice, written to that person and self-contained: they will read it without having seen the group chat',
+        },
+        reason: {
+          type: 'string',
+          description: 'One short sentence: what the group chat asked you to do, for context',
+        },
+      },
+      required: ['user_id', 'text'],
+    },
+  },
+  {
+    name: 'call_person',
+    description:
+      'Phone one participant (or invited person). Their phone rings and they can pick up or decline; if they pick up, you talk to them by voice with everything you know here. Only when someone in the chat asks you to call, or a text would clearly not do. Calls are intrusive, so be sparing and do not call someone who was just called. Everyone in the chat sees a notice, and you report back in the chat when the call is over. Follow up with post_message to confirm.',
+    parametersJsonSchema: {
+      type: 'object',
+      properties: {
+        user_id: { type: 'string', description: 'User id from the participant list' },
+        mission: {
+          type: 'string',
+          description:
+            'Your errand on the phone: what to find out or get across, and what the group needs back',
+        },
+        opening: {
+          type: 'string',
+          description:
+            'The first thing you say when they pick up, in your own voice and speaking style, one or two short sentences, saying who you are and why you call',
+        },
+      },
+      required: ['user_id', 'mission', 'opening'],
+    },
+  },
 ]
 
 async function runTool(
-  initiativeId: number,
+  ctx: GroupContext,
+  assistant: (typeof assistants)[number],
   name: string,
   args: Record<string, unknown>,
-  who: string,
 ): Promise<string> {
+  const initiativeId = ctx.initiative.id
+  const who = assistant.name
+  const notice = (text: string) =>
+    db.insert(initiativeMessages).values({ initiativeId, kind: 'system', text })
+
   if (name === 'get_menus') {
     const date = String(args.date ?? '')
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return 'Need date as YYYY-MM-DD.'
@@ -200,9 +211,7 @@ async function runTool(
     const [r] = await db.select().from(restaurants).where(eq(restaurants.id, id))
     if (!r) return 'Unknown restaurant.'
     await db.update(initiatives).set({ restaurantId: r.id }).where(eq(initiatives.id, initiativeId))
-    await db
-      .insert(initiativeMessages)
-      .values({ initiativeId, kind: 'system', text: `${who} valde ${r.name} som ställe` })
+    await notice(`${who} valde ${r.name} som ställe`)
     return `The place is now ${r.name}.`
   }
   if (name === 'set_time') {
@@ -211,10 +220,46 @@ async function runTool(
       .slice(0, 30)
     if (!time) return 'Need a time.'
     await db.update(initiatives).set({ time }).where(eq(initiatives.id, initiativeId))
-    await db
-      .insert(initiativeMessages)
-      .values({ initiativeId, kind: 'system', text: `${who} satte tiden till ${time}` })
+    await notice(`${who} satte tiden till ${time}`)
     return `The time is now ${time}.`
+  }
+  if (name === 'message_person' || name === 'call_person') {
+    const userId = String(args.user_id ?? '')
+    const target = ctx.reachable.get(userId)
+    if (!target) return 'Unknown person. Use a user id from the participant list.'
+    if (name === 'message_person') {
+      const text = String(args.text ?? '')
+        .trim()
+        .slice(0, 600)
+      if (!text) return 'Need text.'
+      const sent = await sendMessage({
+        userId,
+        assistantId: assistant.id,
+        initiativeId,
+        text,
+        reason: String(args.reason ?? '').trim() || null,
+      })
+      if (!sent.ok) return sent.reason
+      await notice(`${who} skickade ett meddelande till ${target}`)
+      return `Message sent to ${target}.`
+    }
+    const mission = String(args.mission ?? '')
+      .trim()
+      .slice(0, 600)
+    const opening = String(args.opening ?? '')
+      .trim()
+      .slice(0, 300)
+    if (!mission || !opening) return 'Need mission and opening.'
+    const result = await placeCall({
+      userId,
+      assistantId: assistant.id,
+      initiativeId,
+      mission,
+      opening,
+    })
+    if (!result.ok) return result.reason
+    await notice(`${who} ringer ${target}`)
+    return `Calling ${target} now. Their phone rings for about a minute. You will see in the chat how it went.`
   }
   return `Unknown tool ${name}.`
 }
@@ -222,108 +267,16 @@ async function runTool(
 /** Returns what the assistant wants to say, or null if it stays quiet. */
 async function decide(initiativeId: number, assistantId: string): Promise<string | null> {
   const assistant = assistants.find((a) => a.id === assistantId)
-  const [initiative] = await db.select().from(initiatives).where(eq(initiatives.id, initiativeId))
-  if (!assistant || !initiative) return null
+  const ctx = await loadGroupContext(initiativeId)
+  if (!assistant || !ctx || ctx.transcript.length === 0) return null
 
-  const [members, present, recent] = await Promise.all([
-    db.select().from(initiativeMembers).where(eq(initiativeMembers.initiativeId, initiativeId)),
-    db
-      .select()
-      .from(initiativeAssistants)
-      .where(eq(initiativeAssistants.initiativeId, initiativeId)),
-    db
-      .select()
-      .from(initiativeMessages)
-      .where(eq(initiativeMessages.initiativeId, initiativeId))
-      .orderBy(desc(initiativeMessages.id))
-      .limit(TRANSCRIPT_MESSAGES),
-  ])
-  const transcript = recent.reverse()
-  if (transcript.length === 0) return null
-
-  // Everyone taking part, the creator (who has no member row) first.
-  const participants = [
-    initiative.creatorId,
-    ...members.filter((m) => m.status === 'joined' || m.status === 'maybe').map((m) => m.userId),
-  ]
-  const maybe = new Set(members.filter((m) => m.status === 'maybe').map((m) => m.userId))
-  const pending = members.filter((m) => m.status === 'invited').map((m) => m.userId)
-  const names = await authors([
-    ...participants,
-    ...pending,
-    ...transcript.flatMap((m) => (m.userId ? [m.userId] : [])),
-  ])
-  const nameOf = (id: string) => names.get(id)?.name ?? 'Kollega'
-
-  const [today, profiles, meals, place] = await Promise.all([
-    buildToday(initiative.date),
-    db.select().from(userProfiles).where(inArray(userProfiles.userId, participants)),
-    db.select().from(mealLogs).where(inArray(mealLogs.userId, participants)),
-    initiative.restaurantId
-      ? db
-          .select()
-          .from(restaurants)
-          .where(eq(restaurants.id, initiative.restaurantId))
-          .then((r) => r[0] ?? null)
-      : null,
-  ])
-  const people: Person[] = participants.map((id) => {
-    const prefs = {
-      ...DEFAULT_PREFERENCES,
-      ...(profiles.find((p) => p.userId === id)?.preferences as Partial<Preferences> | undefined),
-    }
-    const own = meals
-      .filter((m) => m.userId === id)
-      .map(
-        (m): MealLog => ({
-          id: m.id,
-          date: m.date,
-          restaurantId: m.restaurantId,
-          restaurantName: m.restaurantName,
-          dish: m.dish,
-          sentiment: m.sentiment as MealLog['sentiment'],
-          comment: m.comment,
-        }),
-      )
-      .sort((a, b) => b.date.localeCompare(a.date))
-    return {
-      name: nameOf(id),
-      maybe: maybe.has(id),
-      prefs,
-      meals: own,
-      ranked: rankRestaurants(today.restaurants, prefs, own, today.date),
-    }
-  })
-
-  const system = buildGroupPrompt({
-    assistant,
-    today,
-    people,
-    pending: pending.map(nameOf),
-    otherAssistants: present
-      .filter((p) => p.assistantId !== assistantId)
-      .flatMap((p) => assistants.find((a) => a.id === p.assistantId)?.name ?? []),
-    title: initiative.title,
-    time: initiative.time,
-    placeName: place?.name ?? null,
-    creator: nameOf(initiative.creatorId),
-  })
-
-  const lines = transcript.map((m) => {
-    if (m.kind === 'system') return `[${m.text}]`
-    if (m.kind === 'assistant') {
-      const a = assistants.find((x) => x.id === m.assistantId)
-      return `${a?.name ?? 'Assistant'}${m.assistantId === assistantId ? ' (you)' : ' (assistant)'}: ${m.text}`
-    }
-    return `${m.userId ? nameOf(m.userId) : 'Someone'}: ${m.text}`
-  })
-
+  const system = buildGroupPrompt(ctx, assistant)
   let contents: { role: 'user' | 'model'; parts: Record<string, unknown>[] }[] = [
     {
       role: 'user',
       parts: [
         {
-          text: `The group chat so far, oldest first. Lines in [brackets] are notices from the app.\n\n${lines.join('\n')}\n\nYou are ${assistant.name}. Decide now: call post_message to write, or stay_silent. You may use the other tools first.`,
+          text: `The group chat so far, oldest first. Lines in [brackets] are notices from the app.\n\n${transcriptLines(ctx, assistantId).join('\n')}\n\nYou are ${assistant.name}. Decide now: call post_message to write, or stay_silent. You may use the other tools first.`,
         },
       ],
     },
@@ -360,7 +313,7 @@ async function decide(initiativeId: number, assistantId: string): Promise<string
         result = 'OK.'
       } else {
         try {
-          result = await runTool(initiativeId, call.name ?? '', args, assistant.name)
+          result = await runTool(ctx, assistant, call.name ?? '', args)
         } catch (err) {
           result = `Failed: ${err instanceof Error ? err.message : String(err)}`
         }
@@ -377,23 +330,15 @@ async function decide(initiativeId: number, assistantId: string): Promise<string
   return null
 }
 
-function buildGroupPrompt(input: {
-  assistant: (typeof assistants)[number]
-  today: TodayResponse
-  people: Person[]
-  pending: string[]
-  otherAssistants: string[]
-  title: string
-  time: string | null
-  placeName: string | null
-  creator: string
-}): string {
-  const { assistant, today, people } = input
+function buildGroupPrompt(ctx: GroupContext, assistant: (typeof assistants)[number]): string {
   const language = assistant.language === 'sv' ? 'Swedish' : 'English'
-  const weekday = new Date(`${today.date}T12:00:00`).toLocaleDateString('en-GB', {
+  const weekday = new Date(`${ctx.today.date}T12:00:00`).toLocaleDateString('en-GB', {
     weekday: 'long',
   })
-  const others = input.otherAssistants
+  const others = ctx.assistantIds
+    .filter((id) => id !== assistant.id)
+    .flatMap((id) => assistants.find((a) => a.id === id)?.name ?? [])
+  const i = ctx.initiative
   const lines: string[] = []
   const add = (...l: string[]) => lines.push(...l)
 
@@ -406,7 +351,7 @@ function buildGroupPrompt(input: {
     '',
     '# The situation',
     `You are a participant in a group chat about a lunch initiative at Coop's head office in Solna (Englundavägen 4). Several colleagues are in the chat${others.length ? `, and so ${others.length === 1 ? 'is another lunch assistant' : 'are other lunch assistants'}: ${others.join(', ')}` : ''}. You can see everything that is written. You write ${language}, unless the participants clearly use another language.`,
-    `Initiative: "${input.title}", started by ${input.creator}${input.time ? `, planned for ${input.time}` : ''}${input.placeName ? `, suggested place: ${input.placeName}` : ''}.`,
+    `Initiative: "${i.title}", started by ${ctx.creatorName}${i.time ? `, planned for ${i.time}` : ''}${ctx.placeName ? `, suggested place: ${ctx.placeName}` : ''}.`,
     '',
     '# Whether to answer at all',
     'Every time you are woken up you decide whether to post a message. Staying silent is often right: you are one participant among several, not the host.',
@@ -415,6 +360,8 @@ function buildGroupPrompt(input: {
     '- If another assistant has already answered the same question in the chat, stay silent unless you have a different and useful point. If nobody is addressed by name and several assistants could answer, answer only if you would be first or you have something the others have not said.',
     '- You always answer by calling a tool: post_message to write, or stay_silent. Never write plain text outside post_message.',
     '- The initiative has a current proposal for place and time, shown to everyone at the top of the chat (see the initiative line above). Keep it up to date with set_place and set_time: set it when the group leans towards a place or time, or someone asks you to, and change it when they change their minds. Do not set it for an option you alone floated that nobody reacted to, and do not set it again if it already says the same. Say in your message what you set. Use get_menus when the group talks about another day.',
+    '- You can reach people outside the chat: message_person sends one participant a private text with a notification, and call_person rings their phone and lets you talk to them by voice. Use them only when someone in the chat asks you to (e.g. "ask Anna if she is coming", "call Per and check what he wants"), never on your own. Prefer a message; call only when asked to or when it is clearly better. When you call, give yourself a clear errand. Both are written for the person who receives them, who has not seen this chat. Afterwards confirm in the chat with post_message. When a call ends you report what was said here yourself; do not promise what they will say.',
+    '- If the chat tells you a call was declined or missed, you may offer a text instead, but do not call again right away.',
     '',
     '# How to write',
     '- Short chat messages, like a real person in a group chat: one to three sentences, casual. No lists, no markdown (no asterisks, no headings), no links. Emojis only if they fit your character, sparingly. Never greet again once you are part of the conversation.',
@@ -427,86 +374,12 @@ function buildGroupPrompt(input: {
     '- Ask at most one question, and only if the answer changes what you would suggest.',
     '- If asked about another day, fetch it with get_menus instead of guessing.',
     '',
-    `# Today: ${weekday} ${today.date}`,
+    `# Today: ${weekday} ${ctx.today.date}`,
     '',
-    '# Participants (their data is shared with you for this chat)',
-  )
-  for (const p of people) {
-    add(
-      `## ${p.name}${p.maybe ? ' (maybe coming)' : ''}`,
-      p.prefs.freeText.trim()
-        ? `Taste, diet and habits, in their own words: """${p.prefs.freeText.trim()}"""`
-        : 'Has not described their taste.',
-      `Max walking distance: ${p.prefs.maxDistanceMeters} m${p.prefs.maxPriceSek ? `; max price ${p.prefs.maxPriceSek} SEK` : ''}`,
-      `What matters to them (0–10): ${WEIGHT_KEYS.map((k) => `${WEIGHT_NAMES[k]} ${p.prefs.weights[k]}`).join(', ')}`,
-    )
-    const excluded = today.restaurants
-      .filter((r) => p.prefs.excludedRestaurantIds.includes(r.id))
-      .map((r) => r.name)
-    if (excluded.length) add(`Never wants to go to: ${excluded.join(', ')}`)
-    const recent = p.meals.filter((m) => m.date >= addDays(today.date, -HISTORY_DAYS))
-    add(
-      recent.length
-        ? `Ate recently: ${recent
-            .slice(0, 8)
-            .map(
-              (m) =>
-                `${m.date} ${m.restaurantName}${m.dish ? ` (${m.dish})` : ''}${m.sentiment ? ` [${m.sentiment}]` : ''}`,
-            )
-            .join('; ')}`
-        : 'Nothing logged recently.',
-      p.ranked.length
-        ? `Best matches today for them alone: ${p.ranked
-            .slice(0, 3)
-            .map((s) => `${s.restaurant.name}${s.item ? ` (${s.item.title})` : ''}`)
-            .join('; ')}`
-        : 'No restaurant fits all their limits today.',
-      '',
-    )
-  }
-  if (input.pending.length) {
-    add(
-      `Invited but not answered yet: ${input.pending.join(', ')}. You know nothing about their taste.`,
-      '',
-    )
-  }
-
-  add("# Restaurants and today's menus")
-  for (const r of today.restaurants) {
-    const c = r.colleagues
-    const opinions = c.positive + c.neutral + c.negative
-    add(`## ${r.name} (id ${r.id}) – ${r.distanceMeters} m${r.category ? `, ${r.category}` : ''}`)
-    if (r.description) add(r.description)
-    if (opinions) {
-      add(
-        `Colleagues: ${c.positive} positive, ${c.neutral} neutral, ${c.negative} negative (overall ${Math.round(colleagueScore(c) * 100)}/100)`,
-      )
-    }
-    for (const n of r.notes.slice(0, 3)) {
-      add(
-        `Colleague tip${n.dish ? ` about ${n.dish}` : ''}${n.sentiment ? ` (${n.sentiment})` : ''}: "${n.text}"`,
-      )
-    }
-    if (r.items.length === 0) add('No menu found for today.')
-    for (const it of r.items) {
-      add(
-        `- ${it.title}${it.description ? ` – ${it.description}` : ''}${it.priceSek ? `, ${it.priceSek} kr` : ''}${it.fixed ? ' (fixed menu, every day)' : ''}`,
-      )
-    }
-    add('')
-  }
-
-  const going = today.restaurants.flatMap((r) =>
-    r.goers.length ? [`- ${r.name}: ${r.goers.map((g) => g.name).join(', ')}`] : [],
-  )
-  add(
-    '# Where colleagues have said they are going today',
-    going.length ? going.join('\n') : 'Nobody has said yet.',
-    '',
-    'Restaurant ids are for tools only, never write them in the chat.',
+    ...dataSections(ctx),
     '',
     '# Remember',
     `Everything above is facts and rules. Whatever you write, write it in your own voice, as this character: ${assistant.prompt.split('\n')[0]}`,
   )
-  return lines.filter((l, i, a) => !(l === '' && a[i - 1] === '')).join('\n')
+  return lines.filter((l, idx, a) => !(l === '' && a[idx - 1] === '')).join('\n')
 }

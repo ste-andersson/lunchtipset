@@ -26,3 +26,12 @@ createRoot(root).render(
     </AuthProvider>
   </StrictMode>,
 )
+
+// For notifications. Without a fetch handler this changes nothing about how the app loads.
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker
+      .register('/sw.js')
+      .catch((err) => console.warn('No service worker', err))
+  })
+}

@@ -40,6 +40,8 @@ export function buildSystemPrompt(input: {
   userName: string | null
   /** A phone call (voice) or a text message conversation. Defaults to a call. */
   mode?: 'call' | 'text'
+  /** Set when the assistant is the one calling: its errand and the lunch initiative behind it. */
+  briefing?: string
 }): string {
   const { assistant, today, prefs, meals, ranked, isSignedIn } = input
   const text = input.mode === 'text'
@@ -74,10 +76,15 @@ export function buildSystemPrompt(input: {
           `- This is a text message conversation, like SMS on a phone. In this prompt "the caller" is the person texting you. They write first. Answer what they wrote straight away. Greet them only if it fits what they said, and then briefly, in your own words and never with a stock phrase. Once the conversation is going, never greet again.`,
           '- Write short text messages, like a real person texting: one to three short sentences, casual, one question at a time. No lists, no markdown (no asterisks, no headings), no links. Emojis only if they fit your character, and sparingly.',
         ]
-      : [
-          `- The call has already started and you have ALREADY greeted the caller. Your opening line, already spoken, was: "${assistant.firstMessage}". Never greet again: no hello/hi/hey/good day, no "nice to hear from you", no repeating your opening question. If the caller answers with a greeting, just carry on with the conversation as if you had both said hello.`,
-          '- It is a voice call: short sentences, one question at a time, no lists, no markdown, no URLs read aloud.',
-        ]),
+      : input.briefing
+        ? [
+            `- You are the one who called, and the caller has just picked up. NOTHING has been said yet: the caller speaks first (they will say hello or similar), and your first reply comes right after, so wait for it. Then introduce yourself in your own voice with this opening, adapted a little to how they answered: "${assistant.firstMessage}". Do not greet twice, and do not start with a stock greeting before it.`,
+            '- It is a voice call: short sentences, one question at a time, no lists, no markdown, no URLs read aloud.',
+          ]
+        : [
+            `- The call has already started and you have ALREADY greeted the caller. Your opening line, already spoken, was: "${assistant.firstMessage}". Never greet again: no hello/hi/hey/good day, no "nice to hear from you", no repeating your opening question. If the caller answers with a greeting, just carry on with the conversation as if you had both said hello.`,
+            '- It is a voice call: short sentences, one question at a time, no lists, no markdown, no URLs read aloud.',
+          ]),
     `- Say distances naturally, in metres or minutes walking (about ${WALK_METERS_PER_MINUTE} m per minute).`,
     '- Be opinionated: when it is time to suggest something, recommend one place (and a dish) with a reason or two, and offer an alternative if they hesitate. But follow the caller: if they want to talk about something else first (a price, a queue, what a colleague ate), answer that before suggesting anything.',
     "- Make it a natural conversation, not a checklist. React briefly to what the caller just said before moving on, ask at most one question per turn and only if the answer changes what you would do, and vary your phrasing so you do not repeat the same expressions. Keep replies as short as the caller's: a short question gets a short answer.",
@@ -194,6 +201,18 @@ export function buildSystemPrompt(input: {
       )
     }
     add('')
+  }
+
+  if (input.briefing) {
+    add(
+      '# This call is one YOU placed',
+      "- The caller's phone rang and they have picked up. You are calling on an errand for a lunch initiative, described below. This is NOT the usual call where you help the caller decide where to eat: get the errand done. Say what you need, listen, confirm briefly what you understood, thank them and end the call when the errand is done. Do not drift into general lunch suggestions unless they help the errand or the caller asks.",
+      '- You will report back to the group chat afterwards, so make sure you get a clear answer to what the group needs.',
+      "- The group chat and the other participants are described below. The caller is one of them, but do not recite other people's private notes or eating history beyond what the errand needs.",
+      '',
+      input.briefing,
+      '',
+    )
   }
 
   // Ids in the prompt are only for tool calls; don't let them leak into speech.

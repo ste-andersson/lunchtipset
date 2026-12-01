@@ -373,26 +373,6 @@ function InfoPanel({
               <AuthorAvatar author={m} />
               <span className="initiative__name">{m.name}</span>
               <span className="muted">{t(`initiative.status.${m.status}`)}</span>
-              {i.isCreator && m.status === 'requested' && (
-                <span className="initiative__decide">
-                  <button
-                    type="button"
-                    className="btn btn--small"
-                    disabled={busy}
-                    onClick={() => run(() => api.initiatives.decide(i.id, m.userId, true))}
-                  >
-                    {t('initiative.approve')}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn--small btn--ghost"
-                    disabled={busy}
-                    onClick={() => run(() => api.initiatives.decide(i.id, m.userId, false))}
-                  >
-                    {t('initiative.deny')}
-                  </button>
-                </span>
-              )}
             </li>
           ))}
         </ul>

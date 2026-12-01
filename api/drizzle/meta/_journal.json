@@ -57,6 +57,13 @@
       "when": 1796068519914,
       "tag": "0007_initiatives",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796163916428,
+      "tag": "0008_inbox_push",
+      "breakpoints": true
     }
   ]
 }

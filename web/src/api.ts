@@ -1,11 +1,13 @@
 import type {
   AdminRestaurant,
   Assistant,
+  CallBrief,
   CallLine,
   CallLog,
   CallLogSummary,
   ChatContent,
   ChatReply,
+  Inbox,
   Initiative,
   InitiativeMessage,
   Me,
@@ -124,6 +126,18 @@ export function createApi(getToken: GetToken) {
     logCall: (call: CallLogInput) => request<unknown>(getToken, 'POST', '/calls', call, true),
     publishFixedMenu: (restaurantId: number, items: MenuItem[]) =>
       send('POST', '/menus/fixed', { restaurantId, items }),
+
+    inbox: () => get<Inbox>('/me/inbox'),
+    ackInbox: (ids: string[]) => send('POST', '/me/inbox/ack', { ids }),
+    /** Pick up a call an assistant placed; returns its errand and everything it knows. */
+    answerCall: (id: string) =>
+      send<CallBrief>('POST', `/me/incoming/${encodeURIComponent(id)}/answer`),
+    declineCall: (id: string) => send('POST', `/me/incoming/${encodeURIComponent(id)}/decline`),
+    finishCall: (id: string, transcript: CallLine[]) =>
+      send('POST', `/me/incoming/${encodeURIComponent(id)}/finish`, { transcript }),
+    pushKey: () => get<{ key: string | null }>('/push/key'),
+    pushSubscribe: (sub: PushSubscriptionJSON) => send('POST', '/me/push', sub),
+    pushUnsubscribe: (endpoint: string) => send('DELETE', '/me/push', { endpoint }),
 
     initiatives: {
       list: (date: string) => get<Initiative[]>(`/initiatives?date=${date}`),

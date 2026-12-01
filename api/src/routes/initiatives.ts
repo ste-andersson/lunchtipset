@@ -22,6 +22,7 @@ import {
   userProfiles,
 } from '../db/schema.ts'
 import { thinkingIn, triggerAssistants } from '../initiatives/assistants.ts'
+import { notify } from '../push.ts'
 import { allUsers, authors } from '../users.ts'
 import { idParam, parseJson } from './parse.ts'
 import { isoDateSchema } from './validation.ts'
@@ -108,6 +109,17 @@ async function notice(initiativeId: number, text: string) {
   await db.insert(initiativeMessages).values({ initiativeId, kind: 'system', text })
 }
 
+/** "Stefan bjöd in dig: Lunch?" on the invitees' phones. */
+async function notifyInvited(userIds: string[], inviter: string, id: number, title: string) {
+  await notify(userIds, {
+    title: 'Lunchinitiativ',
+    body: `${await firstName(inviter)} bjöd in dig: ${title}`,
+    url: `/initiativ/${id}`,
+    tag: `initiative-${id}`,
+    kind: 'invite',
+  })
+}
+
 const firstName = async (userId: string) =>
   (await authors([userId])).get(userId)?.name.split(' ')[0] ?? 'Någon'
 
@@ -176,6 +188,7 @@ initiativeRoutes.post('/', async (c) => {
     await db
       .insert(initiativeMembers)
       .values(invited.map((userId) => ({ initiativeId: row.id, userId, status: 'invited' })))
+    void notifyInvited(invited, me, row.id, row.title)
   }
   if (known.length) {
     await db
@@ -287,10 +300,7 @@ initiativeRoutes.post('/:id{[0-9]+}/messages', async (c) => {
   return c.json({ ok: true }, 201)
 })
 
-/**
- * Your own answer: join, maybe, or decline. Someone who was not invited can only ask
- * to join, which the creator then approves.
- */
+/** Your own answer: join, maybe, or decline. Anyone signed in can join straight away. */
 initiativeRoutes.put('/:id{[0-9]+}/status', async (c) => {
   const me = userIdOf(c)
   const row = await load(idParam(c))
@@ -303,20 +313,13 @@ initiativeRoutes.put('/:id{[0-9]+}/status', async (c) => {
   const [current] = await db.select().from(initiativeMembers).where(key)
 
   if (!current) {
-    // Not invited: declining is nothing, anything else is a request.
+    // Never invited: declining is nothing, anything else makes you a participant.
     if (status === 'declined') return c.json({ status: null })
-    await db
-      .insert(initiativeMembers)
-      .values({ initiativeId: row.id, userId: me, status: 'requested' })
-    return c.json({ status: 'requested' })
+    await db.insert(initiativeMembers).values({ initiativeId: row.id, userId: me, status })
+  } else {
+    await db.update(initiativeMembers).set({ status, updatedAt: new Date() }).where(key)
   }
-  if (current.status === 'requested') {
-    // Withdraw the request.
-    if (status === 'declined') await db.delete(initiativeMembers).where(key)
-    return c.json({ status: status === 'declined' ? null : 'requested' })
-  }
-  await db.update(initiativeMembers).set({ status, updatedAt: new Date() }).where(key)
-  if (status === 'joined' && current.status !== 'joined') {
+  if (status === 'joined' && current?.status !== 'joined') {
     await notice(row.id, `${await firstName(me)} har anslutit`)
   }
   return c.json({ status })
@@ -344,26 +347,8 @@ initiativeRoutes.post('/:id{[0-9]+}/members', async (c) => {
     await db
       .insert(initiativeMembers)
       .values(fresh.map((userId) => ({ initiativeId: row.id, userId, status: 'invited' })))
+    void notifyInvited(fresh, me, row.id, row.title)
   }
-  return c.json({ ok: true })
-})
-
-/** The creator answers a request to join. */
-initiativeRoutes.put('/:id{[0-9]+}/members/:userId', async (c) => {
-  const row = await load(idParam(c))
-  if (row.creatorId !== userIdOf(c))
-    throw new HTTPException(403, { message: 'Bara den som startade' })
-  const { approve } = await parseJson(c, z.object({ approve: z.boolean() }))
-  const userId = c.req.param('userId')
-  const key = and(eq(initiativeMembers.initiativeId, row.id), eq(initiativeMembers.userId, userId))
-  const [current] = await db.select().from(initiativeMembers).where(key)
-  if (!current) throw new HTTPException(404)
-  if (!approve) {
-    await db.delete(initiativeMembers).where(key)
-    return c.json({ ok: true })
-  }
-  await db.update(initiativeMembers).set({ status: 'joined', updatedAt: new Date() }).where(key)
-  await notice(row.id, `${await firstName(userId)} har anslutit`)
   return c.json({ ok: true })
 })
 

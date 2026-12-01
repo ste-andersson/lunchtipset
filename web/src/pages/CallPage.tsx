@@ -1,9 +1,9 @@
 import { ConversationProvider, type Language, useConversation } from '@elevenlabs/react'
-import { type CallLine, rankRestaurants } from '@lunch/shared'
+import { type CallBrief, type CallLine, rankRestaurants } from '@lunch/shared'
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Link, useNavigate, useParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useAppAuth } from '../auth.tsx'
 import {
   playClick,
@@ -15,6 +15,7 @@ import {
 } from '../call/phoneAudio.ts'
 import { buildSystemPrompt } from '../call/prompt.ts'
 import { createLunchTools, type ToolContext } from '../call/tools.ts'
+import { Handset } from '../components/Handset.tsx'
 import { Notice } from '../components/ui.tsx'
 import { useApi, useAssistants, useChoosePlan, useTaste, useToday, useUserData } from '../data.ts'
 import { Avatar } from './RingPage.tsx'
@@ -23,6 +24,8 @@ import { Avatar } from './RingPage.tsx'
 const MIN_RING_MS = 2500
 /** Pause between the pick-up click and the assistant's first words. */
 const ANSWER_DELAY_MS = 500
+/** After picking up a call the assistant placed: how long it waits for the first word. */
+const SILENT_PICKUP_MS = 6000
 
 type Phase = 'idle' | 'ringing' | 'connected' | 'ended' | 'error'
 type Line = CallLine
@@ -48,8 +51,29 @@ function CallScreen() {
   const taste = useTaste(today.data?.date, user.prefs.freeText, user.meals)
   const assistant = assistants.data?.find((a) => a.id === assistantId)
 
+  // A call the assistant placed to you: answering it hands over the errand and context.
+  const [params] = useSearchParams()
+  const incomingId = params.get('call')
+  const incomingRef = useRef(incomingId)
+  incomingRef.current = incomingId
+  const [brief, setBrief] = useState<CallBrief | null>(null)
+  const answerStarted = useRef(false)
+
   const [phase, setPhase] = useState<Phase>('idle')
   const [error, setError] = useState<string | null>(null)
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per call id
+  useEffect(() => {
+    if (!incomingId || answerStarted.current) return
+    answerStarted.current = true
+    api
+      .answerCall(incomingId)
+      .then(setBrief)
+      .catch(() => {
+        setError(t('call.expired'))
+        setPhase('error')
+      })
+  }, [incomingId])
   const [lines, setLines] = useState<Line[]>([])
   const [captions, setCaptions] = useState(false)
   const [actions, setActions] = useState<string[]>([])
@@ -88,6 +112,18 @@ function CallScreen() {
   const saveLogRef = useRef(saveLog)
   saveLogRef.current = saveLog
 
+  /** Tells the group chat the call is over; the assistant reports back there. Once per call. */
+  const finished = useRef(false)
+  const finishIncoming = () => {
+    if (!incomingRef.current || finished.current || log.current.startedAt === 0) return
+    finished.current = true
+    apiRef.current
+      .finishCall(incomingRef.current, linesRef.current)
+      .catch((err) => console.warn('Could not report the call', err))
+  }
+  const finishIncomingRef = useRef(finishIncoming)
+  finishIncomingRef.current = finishIncoming
+
   const choosePlan = useChoosePlan()
 
   // Tools read the latest state through this ref, so they never act on stale data.
@@ -122,6 +158,7 @@ function CallScreen() {
       stopAmbience()
       playClick()
       saveLogRef.current('ended')
+      finishIncomingRef.current()
       setPhase((p) => (p === 'error' ? p : 'ended'))
     },
     onError: (message) => {
@@ -146,12 +183,27 @@ function CallScreen() {
     return () => clearInterval(id)
   }, [phase])
 
+  // Picking up a call the assistant placed, the assistant waits for you to speak. If you
+  // say nothing, act out the "hello?" so the line does not just stay silent.
+  const sendUserMessageRef = useRef(conversation.sendUserMessage)
+  sendUserMessageRef.current = conversation.sendUserMessage
+  useEffect(() => {
+    if (phase !== 'connected' || !brief) return
+    const id = setTimeout(() => {
+      if (!linesRef.current.some((l) => l.role === 'user')) {
+        sendUserMessageRef.current(assistant?.language === 'sv' ? 'Hallå?' : 'Hello?')
+      }
+    }, SILENT_PICKUP_MS)
+    return () => clearTimeout(id)
+  }, [phase, brief, assistant?.language])
+
   // Hang up if the user navigates away mid-call.
   const endRef = useRef(conversation.endSession)
   endRef.current = conversation.endSession
   useEffect(
     () => () => {
       saveLogRef.current('left')
+      finishIncomingRef.current()
       endRef.current()
       stopRingback()
       stopAmbience()
@@ -172,7 +224,7 @@ function CallScreen() {
   callRef.current = call
   const autoDialed = useRef(false)
   // Wait for the taste reading so excluded dishes never reach the prompt.
-  const canDial = !!assistant && !!today.data && !taste.isLoading
+  const canDial = !!assistant && !!today.data && !taste.isLoading && (!incomingId || !!brief)
   useEffect(() => {
     if (!canDial || autoDialed.current) return
     const id = setTimeout(() => {
@@ -189,7 +241,8 @@ function CallScreen() {
     setLines([])
     setActions([])
     setElapsed(0)
-    startRingback()
+    // Picking up a call that rang already: no ringing to wait through.
+    if (!brief) startRingback()
     const ringStart = Date.now()
     try {
       // Ask for the microphone up front so a denied permission fails clearly.
@@ -198,7 +251,8 @@ function CallScreen() {
 
       const { signedUrl } = await api.signedUrl(assistant.id)
       const prompt = buildSystemPrompt({
-        assistant,
+        assistant: brief ? { ...assistant, firstMessage: brief.opening } : assistant,
+        briefing: brief?.briefing,
         today: today.data,
         prefs: user.prefs,
         meals: user.meals,
@@ -213,7 +267,9 @@ function CallScreen() {
         isSignedIn: user.isSignedIn,
         userName: auth.firstName,
       })
-      await new Promise((r) => setTimeout(r, Math.max(0, MIN_RING_MS - (Date.now() - ringStart))))
+      if (!brief) {
+        await new Promise((r) => setTimeout(r, Math.max(0, MIN_RING_MS - (Date.now() - ringStart))))
+      }
       // Pick up: click and ambience first, then give them a moment before the assistant speaks.
       stopRingback()
       startAmbience(assistant.ambience ?? null)
@@ -225,7 +281,8 @@ function CallScreen() {
         overrides: {
           agent: {
             prompt: { prompt },
-            firstMessage: assistant.firstMessage,
+            // A call the assistant placed: empty, so it waits for the caller to say hello.
+            firstMessage: brief ? '' : assistant.firstMessage,
             language: assistant.language as Language,
           },
           ...(assistant.voiceId ? { tts: { voiceId: assistant.voiceId } } : {}),
@@ -274,7 +331,9 @@ function CallScreen() {
 
   const status =
     phase === 'ringing'
-      ? t('call.ringing')
+      ? incomingId
+        ? t('call.connecting')
+        : t('call.ringing')
       : phase === 'connected'
         ? `${String(Math.floor(elapsed / 60)).padStart(2, '0')}:${String(elapsed % 60).padStart(2, '0')}`
         : phase === 'ended'
@@ -389,21 +448,6 @@ function CallScreen() {
         </div>
       )}
     </div>
-  )
-}
-
-function Handset({ hangUp }: { hangUp?: boolean }) {
-  return (
-    <svg
-      width="34"
-      height="34"
-      viewBox="0 0 24 24"
-      fill="currentColor"
-      aria-hidden="true"
-      style={hangUp ? { transform: 'rotate(135deg)' } : undefined}
-    >
-      <path d="M6.6 10.8a15.5 15.5 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.6a1 1 0 0 1-.25 1z" />
-    </svg>
   )
 }
 

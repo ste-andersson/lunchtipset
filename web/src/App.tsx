@@ -5,6 +5,7 @@ import { Navigate, NavLink, Outlet, Route, Routes, useLocation } from 'react-rou
 import { useAppAuth } from './auth.tsx'
 import { WelcomeSheet } from './components/WelcomeSheet.tsx'
 import { useMe, useToday } from './data.ts'
+import { InboxWatcher, useUnreadChats } from './inbox.tsx'
 import { ChatPage } from './pages/ChatPage.tsx'
 import { ContributePage } from './pages/ContributePage.tsx'
 import { HistoryPage } from './pages/HistoryPage.tsx'
@@ -48,6 +49,7 @@ export function App() {
       </main>
       {!inCall && <BottomNav />}
       {!inCall && <WelcomeSheet />}
+      <InboxWatcher />
     </div>
   )
 }
@@ -153,11 +155,13 @@ const NAV = [
 /** Floating denim pill, on phones and desktop alike. */
 function BottomNav() {
   const { t } = useTranslation()
+  const unread = Object.keys(useUnreadChats()).length > 0
   return (
     <nav className="pillnav" aria-label={t('nav.main')}>
       {NAV.map((n) => (
         <NavLink key={n.to} to={n.to} end={n.to === '/'} className="pillnav__item">
           {t(n.key)}
+          {n.to === '/ring' && unread && <span className="pillnav__dot" aria-hidden />}
         </NavLink>
       ))}
     </nav>

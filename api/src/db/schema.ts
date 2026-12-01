@@ -195,3 +195,40 @@ export const initiativeMessages = pgTable(
   },
   (t) => [index('initiative_messages_idx').on(t.initiativeId, t.id)],
 )
+
+/** Browsers that agreed to notifications. One row per browser. */
+export const pushSubscriptions = pgTable(
+  'push_subscriptions',
+  {
+    endpoint: text('endpoint').primaryKey(),
+    userId: text('user_id').notNull(),
+    p256dh: text('p256dh').notNull(),
+    auth: text('auth').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('push_subscriptions_user_idx').on(t.userId)],
+)
+
+/** What assistants send to a person: text messages and phone calls. */
+export const inboxItems = pgTable(
+  'inbox_items',
+  {
+    id: text('id').primaryKey(),
+    /** The recipient. */
+    userId: text('user_id').notNull(),
+    assistantId: text('assistant_id').notNull(),
+    initiativeId: integer('initiative_id').references(() => initiatives.id, {
+      onDelete: 'cascade',
+    }),
+    /** 'message' | 'call' */
+    kind: text('kind').notNull(),
+    /** The message, or the first thing the assistant says when the call is picked up. */
+    text: text('text').notNull(),
+    /** Why: for a call, the assistant's errand. */
+    mission: text('mission'),
+    /** message: 'pending' | 'delivered'. call: 'ringing' | 'answered' | 'declined' | 'missed' | 'done'. */
+    status: text('status').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('inbox_items_user_idx').on(t.userId, t.status)],
+)
